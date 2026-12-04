@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FRUIT CATCHER</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;font-family:Arial;
+ background:linear-gradient(145deg,#100a30,#25105c,#09244c);
+ color:white;text-align:center;overflow:hidden;user-select:none;
+}
+header{padding:12px}
+h1{color:#ffe45c;text-shadow:0 0 15px orange;margin:5px}
+.stats{display:flex;justify-content:space-around;gap:5px;padding:8px}
+.stat{flex:1;padding:10px 3px;border-radius:13px;background:#ffffff18;border:1px solid #ffffff30;font-weight:bold}
+#game{
+ position:relative;width:94%;max-width:480px;
+ height:60vh;min-height:350px;max-height:600px;
+ margin:auto;overflow:hidden;border:3px solid #a77cff;
+ border-radius:22px;
+ background:radial-gradient(circle at 20% 20%,#ffffff22 2px,transparent 3px),
+ linear-gradient(#28135d,#142d66);
+ box-shadow:0 0 25px #8055ff70;touch-action:none;
+}
+#basket{
+ position:absolute;bottom:15px;left:50%;
+ transform:translateX(-50%);
+ width:95px;height:65px;font-size:65px;line-height:65px;z-index:2;
+}
+.fruit{position:absolute;width:40px;height:40px;font-size:32px;display:flex;align-items:center;justify-content:center}
+#overlay{
+ position:absolute;inset:0;background:#08051de8;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ padding:20px;z-index:5;
+}
+#overlay h2{color:#ffe45c;font-size:26px}
+button{
+ border:0;border-radius:13px;padding:13px 18px;
+ font-weight:bold;font-size:15px;margin:5px;
+ background:linear-gradient(135deg,#ffcf33,#ff8b24);
+ color:#381800;box-shadow:0 4px 0 #a84b16;
+}
+button:active{transform:scale(.95)}
+.controls{display:flex;justify-content:center;gap:25px;margin:10px}
+.controls button{
+ width:90px;font-size:24px;
+ background:linear-gradient(135deg,#8b65ff,#5436d8);
+ color:white;box-shadow:0 4px 0 #302080;
+}
+.bottom{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+.bottom button{background:linear-gradient(135deg,#37e7bc,#00a77d);color:#002d26}
+.bottom .exit{
+ background:linear-gradient(135deg,#ff5555,#c90035);
+ color:white;box-shadow:0 4px 0 #780020;
+}
+#message{color:#ffe45c;font-weight:bold;min-height:20px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🍓 FRUIT CATCHER</h1>
+<p>10 VIDAS EDITION ❤️</p>
+</header>
+
+<div class="stats">
+ <div class="stat">⭐ NIVEL<br><span id="level">1</span></div>
+ <div class="stat">🍎 PUNTOS<br><span id="score">0</span></div>
+ <div class="stat">🪙 MONEDAS<br><span id="money">0</span></div>
+ <div class="stat">❤️ VIDAS<br><span id="lives">10</span></div>
+</div>
+
+<div id="game">
+ <div id="basket">🧺</div>
+ <div id="overlay">
+  <h2>🍓 FRUIT CATCHER</h2>
+  <p>¡Atrapa todas las frutas!</p>
+  <p>❤️ Tienes 10 vidas.</p>
+  <p>🧺 Mejora tu canasta.</p>
+  <button onclick="startGame()">▶ JUGAR</button>
+  <button onclick="shop()">🛒 TIENDA</button>
+ </div>
+</div>
+
+<div id="message">¡Prepárate para jugar!</div>
+
+<div class="controls">
+ <button id="left">⬅️</button>
+ <button id="right">➡️</button>
+</div>
+
+<div class="bottom">
+ <button onclick="shop()">🧺 MEJORAS</button>
+ <button onclick="pauseGame()">⏸ PAUSA</button>
+ <button class="exit" onclick="exitGame()">🚪 SALIR</button>
+</div>
+
+<script>
+const game=document.getElementById("game");
+const basket=document.getElementById("basket");
+const overlay=document.getElementById("overlay");
+
+const fruits=["🍎","🍊","🍋","🍇","🍉","🍓","🍍","🥝","🍒","🫐"];
+
+let running=false;
+let paused=false;
+let score=0;
+let money=0;
+let lives=10;
+let level=1;
+let basketX=50;
+let basketSize=95;
+let speed=2;
+let magnet=0;
+let fruitsList=[];
+let lastTime=0;
+let spawnTimer=0;
+let animation=0;
+
+function updateUI(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("money").textContent=money;
+ document.getElementById("level").textContent=level;
+ document.getElementById("lives").textContent=lives;
+ basket.style.width=basketSize+"px";
+}
+
+function moveBasket(direction){
+ if(!running || paused)return;
+ basketX+=direction*5;
+ basketX=Math.max(10,Math.min(90,basketX));
+ basket.style.left=basketX+"%";
+}
+
+document.getElementById("left").addEventListener("pointerdown",e=>{
+ e.preventDefault();moveBasket(-1);
+});
+document.getElementById("right").addEventListener("pointerdown",e=>{
+ e.preventDefault();moveBasket(1);
+});
+
+game.addEventListener("pointermove",e=>{
+ if(!running || paused || e.buttons===0)return;
+ let rect=game.getBoundingClientRect();
+ basketX=((e.clientX-rect.left)/rect.width)*100;
+ basketX=Math.max(10,Math.min(90,basketX));
+ basket.style.left=basketX+"%";
+});
+
+function startGame(){
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+ score=0;
+ lives=10;
+ level=1;
+ speed=2;
+ basketX=50;
+ running=true;
+ paused=false;
+ spawnTimer=0;
+ basket.style.left="50%";
+ overlay.style.display="none";
+ document.getElementById("message").textContent="¡Atrapa las frutas! 🍎";
+ updateUI();
+ cancelAnimationFrame(animation);
+ lastTime=0;
+ animation=requestAnimationFrame(loop);
+}
+
+function createFruit(){
+ let el=document.createElement("div");
+ el.className="fruit";
+ el.textContent=fruits[Math.floor(Math.random()*fruits.length)];
+ let x=5+Math.random()*90;
+ el.style.left=x+"%";
+ el.style.top="-45px";
+ game.appendChild(el);
+ fruitsList.push({el:el,x:x,y:-45,speed:speed*(0.75+Math.random()*0.5)});
+}
+
+function loop(time){
+ if(!running || paused)return;
+
+ let delta=lastTime?Math.min((time-lastTime)/16.67,2):1;
+ lastTime=time;
+ spawnTimer+=delta;
+
+ if(spawnTimer>Math.max(14,65-level*4)){
+  createFruit();
+  spawnTimer=0;
+ }
+
+ let rect=game.getBoundingClientRect();
+ let basketRect=basket.getBoundingClientRect();
+ let bx=basketRect.left-rect.left;
+ let bw=basketRect.width;
+ let by=basketRect.top-rect.top;
+
+ for(let i=fruitsList.length-1;i>=0;i--){
+  let f=fruitsList[i];
+
+  if(magnet>0 && Math.abs(f.x-basketX)<25){
+   f.x+=(basketX-f.x)*0.025;
+   f.el.style.left=f.x+"%";
+  }
+
+  f.y+=f.speed*delta;
+  f.el.style.top=f.y+"px";
+
+  let fx=rect.width*f.x/100;
+  let center=fx+20;
+
+  if(f.y+32>=by && f.y<by+55 && center>bx && center<bx+bw){
+   score+=10;
+   money++;
+   f.el.remove();
+   fruitsList.splice(i,1);
+
+   let newLevel=Math.floor(score/100)+1;
+   if(newLevel>level){
+    level=newLevel;
+    speed+=0.8;
+    document.getElementById("message").textContent="🎉 ¡NIVEL "+level+"!";
+   }else{
+    document.getElementById("message").textContent="🍓 ¡+10 PUNTOS!";
+   }
+   updateUI();
+   continue;
+  }
+
+  if(f.y>game.clientHeight){
+   f.el.remove();
+   fruitsList.splice(i,1);
+   lives--;
+   updateUI();
+
+   if(lives<=0){
+    gameOver();
+    return;
+   }
+  }
+ }
+
+ animation=requestAnimationFrame(loop);
+}
+
+function gameOver(){
+ running=false;
+ cancelAnimationFrame(animation);
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>💀 GAME OVER</h2>
+ <h3>⭐ Puntos: ${score}</h3>
+ <h3>🏆 Nivel: ${level}</h3>
+ <h3>🪙 Monedas: ${money}</h3>
+ <button onclick="startGame()">🔄 REINTENTAR</button>
+ <button onclick="shop()">🧺 MEJORAR CANASTA</button>
+ <button onclick="showMenu()">🏠 MENÚ</button>
+ <button onclick="exitGame()">🚪 SALIR</button>`;
+}
+
+function pauseGame(){
+ if(!running)return;
+ paused=!paused;
+
+ if(paused){
+  cancelAnimationFrame(animation);
+  overlay.style.display="flex";
+  overlay.innerHTML=`
+  <h2>⏸ PAUSA</h2>
+  <button onclick="pauseGame()">▶ CONTINUAR</button>
+  <button onclick="showMenu()">🏠 MENÚ</button>
+  <button onclick="exitGame()">🚪 SALIR</button>`;
+ }else{
+  overlay.style.display="none";
+  lastTime=0;
+  animation=requestAnimationFrame(loop);
+ }
+}
+
+function exitGame(){
+ if(confirm("🚪 ¿Seguro que quieres salir de la partida?")){
+  showMenu();
+  document.getElementById("message").textContent="🏠 ¡Has salido de la partida!";
+ }
+}
+
+function shop(){
+ if(running){
+  paused=true;
+  cancelAnimationFrame(animation);
+ }
+
+ let cost=basketSize>=195?0:50+(basketSize-95)*2;
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>🧺 TIENDA</h2>
+ <h1>🧺</h1>
+ <p>🪙 Monedas: ${money}</p>
+ <p>Tamaño: ${basketSize}px</p>
+ <p>Precio: ${cost===0?"MÁXIMO":cost+" monedas"}</p>
+ <button onclick="upgradeBasket()">⬆ MEJORAR CANASTA</button>
+ <p>🧲 Imán: ${magnet?"ACTIVO":"NO COMPRADO"}</p>
+ <button onclick="upgradeMagnet()">💎 COMPRAR IMÁN (100)</button>
+ <button onclick="backFromShop()">VOLVER</button>`;
+}
+
+function upgradeBasket(){
+ let cost=basketSize>=195?0:50+(basketSize-95)*2;
+ if(cost===0){alert("¡Canasta al máximo!");return}
+ if(money<cost){alert("¡Necesitas más monedas!");return}
+ money-=cost;
+ basketSize=Math.min(195,basketSize+20);
+ updateUI();
+ shop();
+}
+
+function upgradeMagnet(){
+ if(magnet){alert("¡Ya tienes el imán!");return}
+ if(money<100){alert("Necesitas 100 monedas.");return}
+ money-=100;
+ magnet=1;
+ updateUI();
+ shop();
+}
+
+function backFromShop(){
+ if(running){
+  paused=false;
+  overlay.style.display="none";
+  lastTime=0;
+  animation=requestAnimationFrame(loop);
+ }else{
+  showMenu();
+ }
+}
+
+function showMenu(){
+ running=false;
+ paused=false;
+ cancelAnimationFrame(animation);
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>🍓 FRUIT CATCHER</h2>
+ <p>❤️ ¡Tienes 10 vidas!</p>
+ <button onclick="startGame()">▶ JUGAR</button>
+ <button onclick="shop()">🛒 TIENDA</button>`;
+ updateUI();
+}
+
+updateUI();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FRUIT CATCHER</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;font-family:Arial;
+ background:linear-gradient(145deg,#100a30,#25105c,#09244c);
+ color:white;text-align:center;overflow:hidden;user-select:none;
+}
+header{padding:12px}
+h1{color:#ffe45c;text-shadow:0 0 15px orange;margin:5px}
+.stats{display:flex;justify-content:space-around;gap:5px;padding:8px}
+.stat{flex:1;padding:10px 3px;border-radius:13px;background:#ffffff18;border:1px solid #ffffff30;font-weight:bold}
+#game{
+ position:relative;width:94%;max-width:480px;
+ height:60vh;min-height:350px;max-height:600px;
+ margin:auto;overflow:hidden;border:3px solid #a77cff;
+ border-radius:22px;
+ background:radial-gradient(circle at 20% 20%,#ffffff22 2px,transparent 3px),
+ linear-gradient(#28135d,#142d66);
+ box-shadow:0 0 25px #8055ff70;touch-action:none;
+}
+#basket{
+ position:absolute;bottom:15px;left:50%;
+ transform:translateX(-50%);
+ width:95px;height:65px;font-size:65px;line-height:65px;z-index:2;
+}
+.fruit{position:absolute;width:40px;height:40px;font-size:32px;display:flex;align-items:center;justify-content:center}
+#overlay{
+ position:absolute;inset:0;background:#08051de8;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ padding:20px;z-index:5;
+}
+#overlay h2{color:#ffe45c;font-size:26px}
+button{
+ border:0;border-radius:13px;padding:13px 18px;
+ font-weight:bold;font-size:15px;margin:5px;
+ background:linear-gradient(135deg,#ffcf33,#ff8b24);
+ color:#381800;box-shadow:0 4px 0 #a84b16;
+}
+button:active{transform:scale(.95)}
+.controls{display:flex;justify-content:center;gap:25px;margin:10px}
+.controls button{
+ width:90px;font-size:24px;
+ background:linear-gradient(135deg,#8b65ff,#5436d8);
+ color:white;box-shadow:0 4px 0 #302080;
+}
+.bottom{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+.bottom button{background:linear-gradient(135deg,#37e7bc,#00a77d);color:#002d26}
+.bottom .exit{
+ background:linear-gradient(135deg,#ff5555,#c90035);
+ color:white;box-shadow:0 4px 0 #780020;
+}
+#message{color:#ffe45c;font-weight:bold;min-height:20px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🍓 FRUIT CATCHER</h1>
+<p>10 VIDAS EDITION ❤️</p>
+</header>
+
+<div class="stats">
+ <div class="stat">⭐ NIVEL<br><span id="level">1</span></div>
+ <div class="stat">🍎 PUNTOS<br><span id="score">0</span></div>
+ <div class="stat">🪙 MONEDAS<br><span id="money">0</span></div>
+ <div class="stat">❤️ VIDAS<br><span id="lives">10</span></div>
+</div>
+
+<div id="game">
+ <div id="basket">🧺</div>
+ <div id="overlay">
+  <h2>🍓 FRUIT CATCHER</h2>
+  <p>¡Atrapa todas las frutas!</p>
+  <p>❤️ Tienes 10 vidas.</p>
+  <p>🧺 Mejora tu canasta.</p>
+  <button onclick="startGame()">▶ JUGAR</button>
+  <button onclick="shop()">🛒 TIENDA</button>
+ </div>
+</div>
+
+<div id="message">¡Prepárate para jugar!</div>
+
+<div class="controls">
+ <button id="left">⬅️</button>
+ <button id="right">➡️</button>
+</div>
+
+<div class="bottom">
+ <button onclick="shop()">🧺 MEJORAS</button>
+ <button onclick="pauseGame()">⏸ PAUSA</button>
+ <button class="exit" onclick="exitGame()">🚪 SALIR</button>
+</div>
+
+<script>
+const game=document.getElementById("game");
+const basket=document.getElementById("basket");
+const overlay=document.getElementById("overlay");
+
+const fruits=["🍎","🍊","🍋","🍇","🍉","🍓","🍍","🥝","🍒","🫐"];
+
+let running=false;
+let paused=false;
+let score=0;
+let money=0;
+let lives=10;
+let level=1;
+let basketX=50;
+let basketSize=95;
+let speed=2;
+let magnet=0;
+let fruitsList=[];
+let lastTime=0;
+let spawnTimer=0;
+let animation=0;
+
+function updateUI(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("money").textContent=money;
+ document.getElementById("level").textContent=level;
+ document.getElementById("lives").textContent=lives;
+ basket.style.width=basketSize+"px";
+}
+
+function moveBasket(direction){
+ if(!running || paused)return;
+ basketX+=direction*5;
+ basketX=Math.max(10,Math.min(90,basketX));
+ basket.style.left=basketX+"%";
+}
+
+document.getElementById("left").addEventListener("pointerdown",e=>{
+ e.preventDefault();moveBasket(-1);
+});
+document.getElementById("right").addEventListener("pointerdown",e=>{
+ e.preventDefault();moveBasket(1);
+});
+
+game.addEventListener("pointermove",e=>{
+ if(!running || paused || e.buttons===0)return;
+ let rect=game.getBoundingClientRect();
+ basketX=((e.clientX-rect.left)/rect.width)*100;
+ basketX=Math.max(10,Math.min(90,basketX));
+ basket.style.left=basketX+"%";
+});
+
+function startGame(){
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+ score=0;
+ lives=10;
+ level=1;
+ speed=2;
+ basketX=50;
+ running=true;
+ paused=false;
+ spawnTimer=0;
+ basket.style.left="50%";
+ overlay.style.display="none";
+ document.getElementById("message").textContent="¡Atrapa las frutas! 🍎";
+ updateUI();
+ cancelAnimationFrame(animation);
+ lastTime=0;
+ animation=requestAnimationFrame(loop);
+}
+
+function createFruit(){
+ let el=document.createElement("div");
+ el.className="fruit";
+ el.textContent=fruits[Math.floor(Math.random()*fruits.length)];
+ let x=5+Math.random()*90;
+ el.style.left=x+"%";
+ el.style.top="-45px";
+ game.appendChild(el);
+ fruitsList.push({el:el,x:x,y:-45,speed:speed*(0.75+Math.random()*0.5)});
+}
+
+function loop(time){
+ if(!running || paused)return;
+
+ let delta=lastTime?Math.min((time-lastTime)/16.67,2):1;
+ lastTime=time;
+ spawnTimer+=delta;
+
+ if(spawnTimer>Math.max(14,65-level*4)){
+  createFruit();
+  spawnTimer=0;
+ }
+
+ let rect=game.getBoundingClientRect();
+ let basketRect=basket.getBoundingClientRect();
+ let bx=basketRect.left-rect.left;
+ let bw=basketRect.width;
+ let by=basketRect.top-rect.top;
+
+ for(let i=fruitsList.length-1;i>=0;i--){
+  let f=fruitsList[i];
+
+  if(magnet>0 && Math.abs(f.x-basketX)<25){
+   f.x+=(basketX-f.x)*0.025;
+   f.el.style.left=f.x+"%";
+  }
+
+  f.y+=f.speed*delta;
+  f.el.style.top=f.y+"px";
+
+  let fx=rect.width*f.x/100;
+  let center=fx+20;
+
+  if(f.y+32>=by && f.y<by+55 && center>bx && center<bx+bw){
+   score+=10;
+   money++;
+   f.el.remove();
+   fruitsList.splice(i,1);
+
+   let newLevel=Math.floor(score/100)+1;
+   if(newLevel>level){
+    level=newLevel;
+    speed+=0.8;
+    document.getElementById("message").textContent="🎉 ¡NIVEL "+level+"!";
+   }else{
+    document.getElementById("message").textContent="🍓 ¡+10 PUNTOS!";
+   }
+   updateUI();
+   continue;
+  }
+
+  if(f.y>game.clientHeight){
+   f.el.remove();
+   fruitsList.splice(i,1);
+   lives--;
+   updateUI();
+
+   if(lives<=0){
+    gameOver();
+    return;
+   }
+  }
+ }
+
+ animation=requestAnimationFrame(loop);
+}
+
+function gameOver(){
+ running=false;
+ cancelAnimationFrame(animation);
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>💀 GAME OVER</h2>
+ <h3>⭐ Puntos: ${score}</h3>
+ <h3>🏆 Nivel: ${level}</h3>
+ <h3>🪙 Monedas: ${money}</h3>
+ <button onclick="startGame()">🔄 REINTENTAR</button>
+ <button onclick="shop()">🧺 MEJORAR CANASTA</button>
+ <button onclick="showMenu()">🏠 MENÚ</button>
+ <button onclick="exitGame()">🚪 SALIR</button>`;
+}
+
+function pauseGame(){
+ if(!running)return;
+ paused=!paused;
+
+ if(paused){
+  cancelAnimationFrame(animation);
+  overlay.style.display="flex";
+  overlay.innerHTML=`
+  <h2>⏸ PAUSA</h2>
+  <button onclick="pauseGame()">▶ CONTINUAR</button>
+  <button onclick="showMenu()">🏠 MENÚ</button>
+  <button onclick="exitGame()">🚪 SALIR</button>`;
+ }else{
+  overlay.style.display="none";
+  lastTime=0;
+  animation=requestAnimationFrame(loop);
+ }
+}
+
+function exitGame(){
+ if(confirm("🚪 ¿Seguro que quieres salir de la partida?")){
+  showMenu();
+  document.getElementById("message").textContent="🏠 ¡Has salido de la partida!";
+ }
+}
+
+function shop(){
+ if(running){
+  paused=true;
+  cancelAnimationFrame(animation);
+ }
+
+ let cost=basketSize>=195?0:50+(basketSize-95)*2;
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>🧺 TIENDA</h2>
+ <h1>🧺</h1>
+ <p>🪙 Monedas: ${money}</p>
+ <p>Tamaño: ${basketSize}px</p>
+ <p>Precio: ${cost===0?"MÁXIMO":cost+" monedas"}</p>
+ <button onclick="upgradeBasket()">⬆ MEJORAR CANASTA</button>
+ <p>🧲 Imán: ${magnet?"ACTIVO":"NO COMPRADO"}</p>
+ <button onclick="upgradeMagnet()">💎 COMPRAR IMÁN (100)</button>
+ <button onclick="backFromShop()">VOLVER</button>`;
+}
+
+function upgradeBasket(){
+ let cost=basketSize>=195?0:50+(basketSize-95)*2;
+ if(cost===0){alert("¡Canasta al máximo!");return}
+ if(money<cost){alert("¡Necesitas más monedas!");return}
+ money-=cost;
+ basketSize=Math.min(195,basketSize+20);
+ updateUI();
+ shop();
+}
+
+function upgradeMagnet(){
+ if(magnet){alert("¡Ya tienes el imán!");return}
+ if(money<100){alert("Necesitas 100 monedas.");return}
+ money-=100;
+ magnet=1;
+ updateUI();
+ shop();
+}
+
+function backFromShop(){
+ if(running){
+  paused=false;
+  overlay.style.display="none";
+  lastTime=0;
+  animation=requestAnimationFrame(loop);
+ }else{
+  showMenu();
+ }
+}
+
+function showMenu(){
+ running=false;
+ paused=false;
+ cancelAnimationFrame(animation);
+ fruitsList.forEach(f=>f.el.remove());
+ fruitsList=[];
+ overlay.style.display="flex";
+ overlay.innerHTML=`
+ <h2>🍓 FRUIT CATCHER</h2>
+ <p>❤️ ¡Tienes 10 vidas!</p>
+ <button onclick="startGame()">▶ JUGAR</button>
+ <button onclick="shop()">🛒 TIENDA</button>`;
+ updateUI();
+}
+
+updateUI();
+</script>
+</body>
+</html>
